@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GolProb, análisis de partidos</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#5b3df5">
+<meta name="claude:search" content="Prototipo de app de análisis de fútbol para las cinco grandes ligas europeas. Muestra probabilidades calculadas con un modelo de Poisson sobre datos de ejemplo y arma combinadas sin apostar. Diseño colorido pensado para móvil.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef0ff;--card:#fff;--ink:#17154a;--mut:#5d5b80;--v:#5b3df5;--g:#00a86b;--y:#ffb000;--r:#ff4d7d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#100e2b;--card:#1d1a45;--ink:#f1f0ff;--mut:#b4b1da}}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 15px/1.45 'Bricolage Grotesque',system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:16px}
+header{background:linear-gradient(120deg,#5b3df5,#d02f8f);color:#fff;border-radius:24px;padding:20px}
+h1{margin:0;font-size:34px;font-weight:800}h2{font-size:20px;margin:22px 0 8px}p{margin:6px 0}
+nav{display:flex;gap:8px;overflow-x:auto;padding:14px 0}
+button{font:inherit;border:0;border-radius:99px;padding:8px 14px;background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap}
+button[aria-pressed=true]{background:var(--v);color:#fff}
+.c{background:var(--card);border-radius:18px;padding:14px;margin-bottom:10px}
+.bar{display:flex;height:14px;border-radius:9px;overflow:hidden;margin:8px 0}
+.row{display:flex;justify-content:space-between;gap:8px}small{color:var(--mut)}
+</style></head><body><main>
+<header><h1>GolProb</h1><p>Probabilidades claras para las cinco grandes ligas. Aquí no se apuesta.</p></header>
+<p><small>Datos y cuotas de ejemplo, no son reales. Solo mayores de 18.</small></p>
+<nav id="ligas"></nav><div id="partidos"></div>
+<h2>Tu combinada sugerida</h2>
+<nav id="n"></nav><div class="c" id="combo"></div>
+<p><small>Ninguna combinada es segura. Cada selección añadida reduce la probabilidad de acierto. Si el juego te está causando problemas, busca ayuda profesional.</small></p>
+</main><script>
+// equipo: [nombre, goles esperados a favor, factor defensivo]
+const D={
+'LaLiga':[['Real Madrid',2.1,.8],['Sevilla',1.2,1.1],['Barcelona',2.2,.9],['Valencia',1.1,1.1],['Atlético',1.7,.8],['Betis',1.4,1]],
+'Premier':[['Arsenal',1.9,.7],['Everton',1.1,1],['Liverpool',2,.9],['Chelsea',1.7,1],['Man City',2.1,.8],['Fulham',1.3,1.1]],
+'Serie A':[['Inter',2,.7],['Torino',1.1,1],['Napoli',1.6,.8],['Roma',1.5,.9],['Milan',1.7,1],['Lazio',1.3,1]],
+'Bundesliga':[['Bayern',2.7,.9],['Mainz',1.3,1.1],['Dortmund',2,1.1],['Leipzig',1.8,1],['Leverkusen',1.9,1],['Friburgo',1.4,1.1]],
+'Ligue 1':[['PSG',2.4,.8],['Nantes',1,1.3],['Marsella',1.8,1],['Lyon',1.6,1.1],['Mónaco',1.7,1.1],['Lille',1.5,.9]]};
+const poi=(l,k)=>{let p=Math.exp(-l);for(let i=1;i<=k;i++)p*=l/i;return p};
+function analiza(h,a,i){
+ const lh=h[1]*a[2]*1.1,la=a[1]*h[2]*.9;let w=0,d=0,l=0,o=0,t=0;
+ for(let x=0;x<11;x++)for(let y=0;y<11;y++){const p=poi(lh,x)*poi(la,y);t+=p;x>y?w+=p:x==y?d+=p:l+=p;if(x+y>1)o+=p}
+ w/=t;d/=t;l/=t;o/=t;
+ const ops=[['Gana '+h[0],w],['Gana '+a[0],l],[h[0]+' o empate',w+d],['Más de 1,5 goles',o]];
+ const best=ops.filter(x=>x[1]<.85).sort((x,y)=>y[1]-x[1])[0]||ops[0];
+ const cuota=+((1/best[1])*(.91+((i*7)%5)*.03)).toFixed(2);
+ return{h:h[0],a:a[0],w,d,l,pick:best[0],p:best[1],cuota}
+}
+let liga='LaLiga',num=2;
+const todos=Object.entries(D).flatMap(([k,e],j)=>[0,2,4].map((i,n)=>({liga:k,...analiza(e[i],e[i+1],j*3+n)})));
+const pc=v=>Math.round(v*100)+' %';
+function chips(id,vals,sel,fn){const el=document.getElementById(id);el.innerHTML='';vals.forEach(([v,t])=>{const b=document.createElement('button');b.textContent=t;b.setAttribute('aria-pressed',v===sel);b.onclick=()=>{fn(v);draw()};el.append(b)})}
+function draw(){
+ chips('ligas',Object.keys(D).map(k=>[k,k]),liga,v=>liga=v);
+ chips('n',[2,3,4].map(v=>[v,v+' partidos']),num,v=>num=v);
+ partidos.innerHTML=todos.filter(m=>m.liga===liga).map(m=>`<div class="c"><b>${m.h} vs ${m.a}</b><div class="bar"><i style="width:${m.w*100}%;background:var(--g)"></i><i style="width:${m.d*100}%;background:var(--y)"></i><i style="width:${m.l*100}%;background:var(--r)"></i></div><div class="row"><small>Local ${pc(m.w)}</small><small>Empate ${pc(m.d)}</small><small>Visita ${pc(m.l)}</small></div><p>${m.pick}: <b>${pc(m.p)}</b></p></div>`).join('');
+ const s=[...todos].sort((a,b)=>b.p-a.p).slice(0,num);
+ const p=s.reduce((x,m)=>x*m.p,1),c=s.reduce((x,m)=>x*m.cuota,1),ev=p*c-1;
+ combo.innerHTML=s.map(m=>`<div class="row"><span>${m.pick}<br><small>${m.h} vs ${m.a}</small></span><b>${pc(m.p)}</b></div>`).join('<hr>')+`<hr><p>Probabilidad de acertar todo: <b>${pc(p)}</b></p><p>Cuota justa ${(1/p).toFixed(2)}, cuota de ejemplo ${c.toFixed(2)}</p><p style="color:var(${ev>0?'--g':'--r'})"><b>Valor esperado: ${(ev*100).toFixed(1)} %</b></p>`
+}
+draw();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
