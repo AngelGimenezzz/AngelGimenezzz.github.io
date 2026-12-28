@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GolProb</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#5b3df5">
+<style>
+:root{color-scheme:light;--bg:#eef0ff;--card:#fff;--ink:#17154a;--mut:#5d5b80}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#100e2b;--card:#1d1a45;--ink:#f1f0ff;--mut:#b4b1da}}
+body{margin:0;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:14px}
+header{background:linear-gradient(120deg,#5b3df5,#d02f8f);color:#fff;border-radius:24px;padding:18px}
+h1{margin:0;font-size:32px}h2{font-size:19px;margin:20px 0 8px}
+nav{display:flex;gap:8px;overflow-x:auto;padding:12px 0 4px}
+button,input{font:inherit;border:0;border-radius:99px;padding:8px 14px;background:var(--card);color:var(--ink);white-space:nowrap}
+button[aria-pressed=true]{background:#5b3df5;color:#fff}
+.c{background:var(--card);border-radius:18px;padding:14px;margin:10px 0}
+.bar{display:flex;height:12px;border-radius:9px;overflow:hidden;margin:8px 0}
+small{color:var(--mut)}summary{cursor:pointer;font-weight:700}input{border:2px solid #5b3df5;width:7em}
+</style></head><body><main>
+<header><h1>GolProb</h1>Partidos, estadísticas y argumentos. Aquí no se apuesta.</header>
+<p id="aviso"><small>Cargando partidos…</small></p>
+<nav id="ligas"></nav><div id="lista"></div>
+<h2>Combinada sugerida (próximos 10 días)</h2><nav id="num"></nav><div class="c" id="combo"></div>
+<p><small>Solo mayores de 18. Son estimaciones estadísticas, sin lesiones ni alineaciones, y pueden fallar. Si apostar te causa problemas, busca ayuda profesional.</small></p>
+</main><script>
+const L={es:'LaLiga',en:'Premier',it:'Serie A',de:'Bundesliga',fr:'Ligue 1'};
+const PROPIO='https://raw.githubusercontent.com/AngelGimenezzz/AngelGimenezzz.github.io/main/data.json';
+let M=[],liga='es',num=2;
+const $=id=>document.getElementById(id),pc=v=>Math.round(v*100)+' %';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const dia=d=>{const x=new Date(d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
+const hoy=dia(Date.now());
+async function carga(){
+ let fuente='football-data.org';
+ try{const r=await fetch(PROPIO,{cache:'no-store'});if(!r.ok)throw 0;M=await r.json()}
+ catch(e){
+  fuente='openfootball';
+  const r=await Promise.all(Object.keys(L).map(async l=>{try{const j=await(await fetch(`https://raw.githubusercontent.com/openfootball/football.json/master/2026-27/${l}.1.json`)).json();
+   return j.matches.map(m=>({l,d:m.date,h:m.team1,a:m.team2,s:(m.score&&(m.score.ft||(Array.isArray(m.score)?m.score:null)))||null}))}catch(e){return[]}}));
+  M=r.flat();
+ }
+ if(!M.length){$('aviso').textContent='No se pudieron cargar los partidos. Revisa tu conexión y recarga.';return}
+ const ult=M.filter(m=>m.s).map(m=>m.d.slice(0,10)).sort().pop();
+ const viejo=ult&&(Date.now()-new Date(ult))/864e5>21;
+ $('aviso').innerHTML=`<small>Fuente: ${fuente}. Último resultado cargado: ${ult||'ninguno'}.${viejo?' <b>Atención: faltan resultados recientes o ha habido parón; el análisis puede estar desfasado.</b>':''}</small>`;
+ pinta();
+}
+const poi=(l,k)=>{let p=Math.exp(-l);for(let i=1;i<=k;i++)p*=l/i;return p};
+function equipo(l,t){
+ const j=M.filter(m=>m.l===l&&m.s&&(m.h===t||m.a===t)).sort((a,b)=>a.d.localeCompare(b.d));
+ let gf=0,gc=0,f='';
+ for(const m of j){const c=m.h===t?0:1,x=m.s[c],y=m.s[1-c];gf+=x;gc+=y;f+=x>y?'G':x<y?'P':'E'}
+ return{n:j.length,gf,gc,f:f.slice(-5)||'sin datos'};
+}
+function analiza(m){
+ const liga=M.filter(x=>x.l===m.l&&x.s),med=liga.reduce((s,x)=>s+x.s[0]+x.s[1],0)/(2*liga.length)||1.35;
+ const h=equipo(m.l,m.h),a=equipo(m.l,m.a),fz=(g,n)=>(g+5*med)/((n+5)*med);
+ const lh=med*fz(h.gf,h.n)*fz(a.gc,a.n)*1.12,la=med*fz(a.gf,a.n)*fz(h.gc,h.n)*.88;
+ let w=0,d=0,v=0,o15=0,o25=0,am=0,t=0;
+ for(let x=0;x<11;x++)for(let y=0;y<11;y++){const p=poi(lh,x)*poi(la,y);t+=p;x>y?w+=p:x==y?d+=p:v+=p;if(x+y>1)o15+=p;if(x+y>2)o25+=p;if(x&&y)am+=p}
+ const mk=[['Gana '+m.h,w/t],['Gana '+m.a,v/t],[m.h+' o empate',(w+d)/t],[m.a+' o empate',(v+d)/t],['Más de 1,5 goles',o15/t],['Más de 2,5 goles',o25/t],['Menos de 2,5 goles',1-o25/t],['Marcan ambos',am/t]];
+ const pick=mk.filter(x=>x[1]<.83).sort((x,y)=>y[1]-x[1])[0];
+ const arg=(n,e)=>e.n?`${esc(n)}: racha ${e.f} (G ganado, E empate, P perdido), marca ${(e.gf/e.n).toFixed(1)} y recibe ${(e.gc/e.n).toFixed(1)} goles por partido en ${e.n} jugados.`:`${esc(n)}: todavía sin resultados.`;
+ return{...m,w:w/t,e:d/t,v:v/t,mk,pick,lh,la,args:[arg(m.h,h),arg(m.a,a),`Goles esperados: ${lh.toFixed(2)} contra ${la.toFixed(2)}, incluyendo la ventaja de local.`,Math.min(h.n,a.n)<8?'Confianza baja: hay pocos partidos en la muestra.':'Muestra razonable, aunque no contempla bajas ni fichajes.']};
+}
+function chips(id,vals,sel,fn){$(id).innerHTML='';for(const[v,t]of vals){const b=document.createElement('button');b.textContent=t;b.setAttribute('aria-pressed',v===sel);b.onclick=()=>{fn(v);pinta()};$(id).append(b)}}
+const fecha=m=>new Date(m.d.length>10?m.d:m.d+'T12:00').toLocaleString('es',m.d.length>10?{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}:{weekday:'short',day:'numeric',month:'short'});
+const futuros=()=>M.filter(m=>!m.s&&(m.d.length>10?new Date(m.d)>new Date():m.d>=hoy)).sort((a,b)=>a.d.localeCompare(b.d));
+function pinta(){
+ chips('ligas',Object.entries(L),liga,v=>liga=v);chips('num',[2,3,4].map(n=>[n,n+' partidos']),num,v=>num=v);
+ const p=futuros().filter(m=>m.l===liga).slice(0,12).map(analiza);
+ $('lista').innerHTML=p.length?p.map(m=>`<div class="c"><small>${fecha(m)}</small><br><b>${esc(m.h)} vs ${esc(m.a)}</b>
+ <div class="bar"><i style="width:${m.w*100}%;background:#00a86b"></i><i style="width:${m.e*100}%;background:#ffb000"></i><i style="width:${m.v*100}%;background:#ff4d7d"></i></div>
+ <small>Local ${pc(m.w)}, empate ${pc(m.e)}, visitante ${pc(m.v)}</small><p>${esc(m.pick[0])}: <b>${pc(m.pick[1])}</b></p>
+ <details><summary>Ver análisis</summary>${m.args.map(x=>`<p>${x}</p>`).join('')}${m.mk.map(x=>`<div>${esc(x[0])}: <b>${pc(x[1])}</b> <small>(cuota justa ${(1/x[1]).toFixed(2)})</small></div>`).join('')}</details></div>`).join(''):'<div class="c">No hay próximos partidos cargados para esta liga.</div>';
+ const lim=dia(Date.now()+10*864e5);
+ const s=futuros().filter(m=>m.d.slice(0,10)<=lim).map(analiza).sort((a,b)=>b.pick[1]-a.pick[1]).slice(0,num);
+ if(s.length<num){$('combo').textContent='No hay suficientes partidos en los próximos 10 días.';return}
+ const t=s.reduce((x,m)=>x*m.pick[1],1);
+ $('combo').innerHTML=s.map(m=>`<p><b>${esc(m.pick[0])}</b> (${pc(m.pick[1])})<br><small>${esc(m.h)} vs ${esc(m.a)}, ${fecha(m)}</small></p>`).join('')+`<p>Probabilidad de acertar todo: <b>${pc(t)}</b><br>Cuota justa: ${(1/t).toFixed(2)}</p><label>Cuota que te ofrecen <input id="q" inputmode="decimal"></label><p id="ve"></p>`;
+ $('q').oninput=e=>{const q=parseFloat(e.target.value.replace(',','.'));$('ve').textContent=q>1?`Valor esperado según el modelo: ${((q*t-1)*100).toFixed(1)} %`:''};
+}
+carga();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
